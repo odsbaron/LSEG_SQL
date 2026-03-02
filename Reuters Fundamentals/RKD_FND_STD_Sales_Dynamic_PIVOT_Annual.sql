@@ -1,0 +1,97 @@
+
+/*
+	RKD --DYNAMIC PIVOT
+	--------------------------------------------
+	THIS QUERY RETURNS THE SALES VALUES IN MATRIX FORMAT
+		
+	MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	2010-09-13  RAMSUNDAR GANESAN    CREATED
+
+
+*/
+
+
+
+
+IF OBJECT_ID('TEMPDB..#TEST') IS NOT NULL
+DROP TABLE #TEST
+
+GO
+
+CREATE TABLE #TEST
+(
+	   
+ PERENDDT    DATETIME
+,COA          VARCHAR(20)
+, DESC_    VARCHAR(1500) 
+, VALUE_        FLOAT
+
+)
+
+SELECT * FROM #TEST
+
+
+INSERT INTO #TEST (PERENDDT, COA,DESC_,VALUE_)
+SELECT 
+       S.PERENDDT,I.COA,I.DESC_,S.VALUE_
+FROM 
+              (
+                     SELECT MIN(STMTDT) AS STMTDT, CODE, PERTYPECODE, STMTTYPECODE, PERENDDT 
+                     FROM RKDFNDSTDSTMT 
+                     GROUP BY PERENDDT, CODE, PERTYPECODE, STMTTYPECODE
+              ) D
+ JOIN      
+       RKDFNDSTDFINVAL S 
+ON     D.CODE = S.CODE
+AND D.PERTYPECODE = S.PERTYPECODE
+AND D.PERENDDT = S.PERENDDT
+AND D.STMTTYPECODE = S.STMTTYPECODE
+AND D.STMTDT = S.STMTDT
+
+JOIN RKDFNDSTDITEM I
+ON I.ITEM=S.ITEM
+
+WHERE 
+       D.CODE = 2523 AND S.ITEM IN('1','37','55') AND S.PERTYPECODE = 1 AND S.PERENDDT>='1999-12-31'
+ORDER BY D.PERENDDT
+
+
+
+DECLARE @LISTCOL VARCHAR(2000)
+DECLARE @QUERY VARCHAR(4000)
+
+SELECT  @LISTCOL = STUFF(( SELECT DISTINCT
+
+                                '],[' + CONVERT(NCHAR(10), PERENDDT, 101)
+
+                        FROM    #TEST
+
+                        ORDER BY '],[' + CONVERT(NCHAR(10), PERENDDT, 101)
+
+                        FOR XML PATH('')
+
+                                    ), 1, 2, '') + ']'
+
+
+SET @QUERY =
+
+'SELECT * FROM 
+
+      (SELECT COA,DESC_,CONVERT(NCHAR(10), PERENDDT, 101) ORDERYEAR, VALUE_
+
+            FROM #TEST
+
+           ) RKD
+
+PIVOT (MAX(VALUE_) FOR ORDERYEAR 
+
+IN ('+@LISTCOL+')) AS PVT'
+
+ 
+
+EXECUTE (@QUERY)
+
+
+

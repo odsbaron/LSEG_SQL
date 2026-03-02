@@ -1,0 +1,168 @@
+
+
+
+
+--PART 1: QuotePermID Mapping
+
+
+--1.a TREInfo stores basic information of IBES Tickers
+SELECT *
+FROM TREInfo 
+WHERE IBESTicker IN (
+		'CCC2'   --CITIGROUP INC 
+	,	'TOC1'	--SIEMENS AG
+	,	'@HND'	--HONDA MOTOR CO LTD
+	,	'@SIE'  --THOMSON REUTERS CORP
+)
+ORDER BY IBESTicker
+
+
+
+--1.b QuotePermID Ranking
+SELECT I.IBESTicker, I.EstPermID, M.*
+FROM TREInfo I
+JOIN PermSecMapX M
+	ON I.QuotePermID = M.EntPermID
+	AND M.EntType = 55  --Quote Level
+	AND M.Rank = (SELECT MIN(Rank) FROM PermSecMapX WHERE SecCode = M.SecCode AND EntType = M.EntType AND RegCode = M.RegCode AND EntPermID = M.EntPermID)
+WHERE IBESTicker IN (
+		'CCC2'   --CITIGROUP INC 
+	,	'TOC1'	--SIEMENS AG
+	,	'@HND'	--HONDA MOTOR CO LTD
+	,	'@SIE'  --THOMSON REUTERS CORP
+)
+ORDER BY IBESTicker
+
+
+
+
+SELECT * FROM PermSecMapX WHERE SecCode = 233045 AND EntType = 55 AND RegCode = 0 AND EntPermID = 55839355414
+
+
+
+ --1.c IBES V2 Mapping view
+
+ SELECT MS.ID, MS.Name, MP.*
+ FROM vw_SecurityMasterX MS
+ JOIN vw_IBES2Mapping MP
+	ON MS.SecCode = MP.SecCode
+	AND MS.Typ = MP.Typ
+WHERE MS.ID IN (
+		'C'  --CITIGROUP INC COM NEW
+	,	'TOC' --THOMSON REUTERS CORP. COM NEW
+	,	'@HONDA9' --HONDA MOTOR CO NPV
+	,	'@SIEME18'  --SIEMENS AG NPV(REGD)
+)
+
+
+--PART 2. Instrument PermID Mapping
+
+
+--2.a Own2OwnerMap links Investor (InvestorId/LgcyInvestorId) with Instrument PermID (InstrID) via QwnershipId
+
+SELECT * FROM Own2OwnerMap WHERE InstrID IN ( 8590937958, 8590928696) ORDER BY InstrID
+SELECT * FROM PERMInstrRef WHERE InstrPermId IN ( 8590937958, 8590928696) ORDER BY InstrPermID
+
+
+
+--2.b InstrPermID Mapping Example
+SELECT MS.ID, MS.SecCode, MS.Name, M.Rank, M.StartDate, M.EndDate,R.InstrPermID, R.ComName AS InstrumentName, O.OwnershipID, IR.FullName AS InvestorName,
+	C.Desc_ AS InvestorType, C2.Desc_ AS InvestorSubType, C3.Desc_ AS FilingType, CH.EffectFromDate, CH.EffectToDate, CH.HoldDate, CH.PctShoutHld, CH.ShsHldVal, 
+	CH.ShsHldChg, CH.ShsHldValChg
+FROM SecMstrX MS
+JOIN PermSecMapX M
+	ON MS.SecCode = M.SecCode
+	AND MS.Type_ = 1
+	AND M.EntType = 49 
+	AND M.Rank = (SELECT MIN(Rank) FROM PermSecMapX WHERE SecCode = M.SecCode AND EntType = M.EntType AND RegCode = M.RegCode AND EntPermID = M.EntPermID)
+JOIN PermInstrRef R
+	ON R.InstrPermID = M.EntPermID
+JOIN Own2OwnerMap O
+	ON O.InstrID = R.InstrPermID
+JOIN Own2CHoldDet CH
+	ON CH.OwnershipID = O.OwnershipID
+	AND CH.EffectToDate >= GETDATE()
+LEFT JOIN Own2InvResume IR
+	ON IR.LgcyInvestorID = O.LgcyInvestorID
+LEFT JOIN Own2Code C
+	ON C.Type_ = 10 
+	AND C.Code = IR.InvTypeCode
+LEFT JOIN Own2Code C2
+	ON C2.Type_ = 1
+	AND C2.Code = IR.InvTypeCode
+LEFT JOIN Own2Code C3
+	ON C3.Type_ = 3
+	AND C3.Code = CH.FilingTypeCode
+WHERE MS.ID IN (
+		'C'  --CITIGROUP INC COM NEW
+	,	'TOC' --THOMSON REUTERS CORP. COM NEW
+)
+ORDER BY MS.ID, CH.ShsHldVal DESC
+
+
+
+
+
+--PART 3. Map QA ID with OrgPermID
+
+
+--3.a  ESG V2 data is attached to OrgPermID 
+SELECT * FROM QAI2..ESGOrgIndCls WHERE OrgPermId IN (
+	8589934316,
+	4295869238,
+	4295861160,
+	5000058303
+)
+
+SELECT * FROM PERMOrgRef WHERE OrgPermId IN (
+	8589934316,
+	4295869238,
+	4295861160,
+	5000058303
+)
+
+
+--3.b Map SecCode with OrgPermID
+; WITH SECTOORG AS
+(
+	SELECT
+		M.SECCODE,M.ID,M.SEDOL,M.CUSIP,M.[NAME],COALESCE(QQ.ORGPERMID,II.ORGPERMID) AS ORGPERMID
+	FROM (SELECT *,1 AS REGCODE FROM SECMSTRX WHERE TYPE_ = 1 UNION SELECT *,0 AS REGCODE FROM GSECMSTRX WHERE TYPE_ = 10) M
+	OUTER APPLY (
+		SELECT TOP 1 I.ORGPERMID,Q.ISPRIMARY
+		FROM PERMSECMAPX P
+		JOIN PERMQUOTEREF Q
+			ON  Q.QUOTEPERMID = P.ENTPERMID
+			AND P.ENTTYPE = 55
+		JOIN PERMINSTRREF I
+			ON  I.INSTRPERMID = Q.INSTRPERMID
+		WHERE   P.SECCODE = M.SECCODE
+			AND P.REGCODE = M.REGCODE
+		ORDER BY Q.ISPRIMARY DESC,I.ISPRIMARY DESC,I.ORGPERMID,P.[RANK] ASC -- PRIORITIZE ORGPERMID FOR THE PRIMARY QUOTE, THEN MAPPING RANK (WHICH IS BASED ON SEDOL START DATES)
+	) QQ
+	OUTER APPLY (
+		SELECT TOP 1 I.ORGPERMID,I.ISPRIMARY
+		FROM PERMSECMAPX P
+		JOIN PERMINSTRREF I
+			ON  I.INSTRPERMID = P.ENTPERMID
+			AND P.ENTTYPE = 49
+		WHERE   P.SECCODE = M.SECCODE
+			AND P.REGCODE = M.REGCODE
+		ORDER BY I.ISPRIMARY DESC,I.ORGPERMID,P.[RANK] ASC  -- PRIORITIZE ORGPERMID FOR THE PRIMARY INSTRUMENT, THEN MAPPING RANK (WHICH IS BASED ON CUSIP START DATES)
+	) II
+)
+
+SELECT MP.ID, MP.SecCode, S.*, I.Title
+FROM  SECTOORG MP
+JOIN QAI2..ESGScores S
+	ON S.OrgPermID = MP.OrgPermID
+JOIN QAI2..ESGItem I
+	ON S.Item = I.Item
+WHERE S.Item = 1 --ESG SCORE
+	AND MP.ID IN (
+		'C'  --CITIGROUP INC COM NEW
+	,	'TOC' --THOMSON REUTERS CORP. COM NEW
+	,	'@HONDA9' --HONDA MOTOR CO NPV
+	,	'@SIEME18'  --SIEMENS AG NPV(REGD)
+)
+	AND S.FY = 2020

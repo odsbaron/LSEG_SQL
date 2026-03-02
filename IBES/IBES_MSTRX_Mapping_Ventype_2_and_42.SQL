@@ -1,0 +1,85 @@
+
+/*
+	IBES MAPPING
+	------------------------------------------------------------------------------
+	--THIS QUERY RETURNS THE IBES MAPPING UNDER VENTYPES 2 (GLOBAL) AND 42 (NORTH AMERICA)
+           
+          		
+	MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	2017-04-27		ALESSIO FIUMANO'	CREATED
+*/
+
+
+;WITH IBESINFOUNI AS (
+	SELECT *,
+			1 AS TYP
+	FROM IBESINFO3
+		UNION ALL
+	SELECT *,
+			6 AS TYP
+	FROM IBGSINFO3 
+)
+SELECT *
+FROM VW_SECURITYMASTERX CC 
+JOIN VW_SECURITYMAPPINGX DD
+	ON DD.SECCODE = CC.SECCODE
+	AND CC.TYP = DD.TYP
+JOIN IBESINFOUNI EE
+	ON 
+		(DD.VENCODE = EE.CODE
+		AND DD.TYP = EE.TYP
+		AND DD.EXCHANGE = 1
+		AND DD.VENTYPE = 42)
+	OR 
+		(DD.VENCODE = EE.CODE
+		AND DD.TYP <> EE.TYP
+		AND DD.EXCHANGE = 2
+		AND DD.VENTYPE = 42)
+	OR
+		(DD.VENCODE = EE.CODE
+		AND DD.TYP = EE.TYP
+		AND DD.VENTYPE = 2
+		AND DD.TYP = 6)
+
+
+where id = '@honda9'
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

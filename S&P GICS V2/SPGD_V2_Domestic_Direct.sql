@@ -1,0 +1,63 @@
+/*
+	S&P V2 GICS DIRECT
+	-----------------------------------------------------------------------------------------
+	THIS QUERY RETURNS THE S&P V2 GICS DIRECT SECTOR, INDUSTRY, SUBINDUSTRY AND DESCRIPTIONS FOR THE SECURITIES STORED IN SPG2SECINFO TABLE.
+			
+	MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	01-08-2013	DMCMASTERS		EDITED		UPDATED TO S&P V2 TABLES		
+	
+*/
+
+DECLARE		@ID AS VARCHAR(12)
+SET			@ID = (SELECT ID FROM SECMSTRX WHERE CUSIP = '03783310')
+
+SELECT Y.VALUE_            AS CUSIP, 
+       SR.ID, 
+       SR.SECCODE, 
+       SR.NAME, 
+       SS.GVKEY, 
+       LEFT(SS.GSUBIND, 2) [SECTOR], 
+       SE1.DESC_           [SECTOR DESC], 
+       LEFT(SS.GSUBIND, 4) [IND GROUP], 
+       SE2.DESC_           [IND GROUP DESC], 
+       LEFT(SS.GSUBIND, 6) [INDUSTRY], 
+       SE3.DESC_           [INDUSTRY DESC], 
+       SS.GSUBIND, 
+       SE4.DESC_           [GSUBINDUSTRY DESC] 
+FROM   SECMSTRX SR 
+       JOIN SECMAPX SP 
+         ON SP.SECCODE = SR.SECCODE 
+            AND SP.VENTYPE = 47	-- S&P GICS V2 HISTORICAL & DIRECT [SPG2SECINFO (CODE) JOINS TO SPG2SECMKTIDENT (CODE)
+            AND SP.RANK='1'
+            AND SR.TYPE_='1'
+       LEFT JOIN SPG2SECINFO Z 
+         ON SP.VENCODE = Z.CODE 
+       JOIN SPG2SECMKTIDENT Y 
+         ON Z.CODE = Y.CODE 
+            AND Y.ITEM = 1		-- ITEM 1 = CUSIP, 2 = SEDOL, 3 = ISIN
+            AND Y.VALUE_ = SR.CUSIP 
+       JOIN SPG2CMPINFO SM 
+         ON Z.GVKEY = SM.GVKEY 
+       JOIN SPG2DGICS SS -- GICS DIRECT
+         ON SS.GVKEY = SM.GVKEY 
+       JOIN SPG2CODE SE1 
+         ON SE1.CODE = LEFT(SS.GSUBIND, 2) 
+            AND SE1.TYPE_ = 2 
+       JOIN SPG2CODE SE2 
+         ON SE2.CODE = LEFT(SS.GSUBIND, 4) 
+            AND SE2.TYPE_ = 3 
+       JOIN SPG2CODE SE3 
+         ON SE3.CODE = LEFT(SS.GSUBIND, 6) 
+            AND SE3.TYPE_ = 4 
+       JOIN SPG2CODE SE4 
+         ON SE4.CODE = SS.GSUBIND 
+            AND SE4.TYPE_ = 5 
+WHERE  SR.ID = @ID
+
+
+--SELECT * FROM SPG2CODE WHERE TYPE_ = 2
+--SELECT * FROM SPG2CODE WHERE TYPE_ = 3
+--SELECT * FROM SPG2CODE WHERE TYPE_ = 4
+--SELECT * FROM SPG2CODE WHERE TYPE_ = 5

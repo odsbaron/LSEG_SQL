@@ -1,0 +1,28 @@
+
+/*
+	CSXF - INDUSTRY SPECIFIC DATA
+	--------------------------------------------
+	THIS QUERY RETURNS RETURNS AIRLINES INDUSTRY METRICS FOR SOUTHWEST AIRLINES.
+		
+	MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	2010-09-07  RAMSUNDAR GANESAN    CREATED
+
+
+*/
+
+SELECT
+            CP.GVKEY
+      ,     CP.DATADATE
+      ,     CM.MNEMONIC
+      ,     CM.DESC_
+      ,     CC.VALUE_
+FROM        CSACOINDSTQP CP
+      JOIN CSACOINDSTQC CC
+ON          CC.KEYCODE = CP.KEYCODE
+      JOIN CSNAITEM CM
+ON          CC.ITEM = CM.NUMBER
+      AND CM.GROUP_ = 251
+WHERE CP.GVKEY='9882' --SOUTHWEST AIRLINES
+ORDER BY DATADATE

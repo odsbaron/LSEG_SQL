@@ -1,0 +1,31 @@
+
+/*
+	SHORT   INTEREST
+	--------------------------------------------
+	THESE QUERIES RETURN SHORT INTEREST DATA
+		
+	MAINTENANCE LOG
+	DATE			DEVELOPER		ACTION		NOTES
+	------------------------------------------------------------------------------
+	2013-10-31		HIROSHI		CREATED		
+
+*/
+
+
+SELECT		M.ID
+	,		M.CUSIP
+	,		M.NAME
+	,		D.DATE_
+	,		D.SHARES
+	,		D.VOLUME
+	,		D.EXCH
+	,		EX.DESC_ AS EXCHDESC
+FROM		SECMSTRX M
+LEFT JOIN	SHORTINT2DATA D
+ON			D.CODE = M.SECCODE
+AND			M.TYPE_ = 1
+LEFT JOIN	SHORTINT2CODE EX
+ON			EX.CODE = D.EXCH
+AND			EX.TYPE_ = 1
+WHERE		M.ID IN ('IBM', 'MSFT')
+AND			D.DATE_ > '5/1/12'

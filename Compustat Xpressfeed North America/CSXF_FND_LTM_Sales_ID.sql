@@ -1,0 +1,68 @@
+/*------------------------CS XPRESSFEED LTM Calculation-----------------------------------
+--  The below query computes the LTM sales values for given quarterly series for IBM.
+-- Applied CROSS JOIN with CTE.
+
+----------------------------------------------------------------------------------
+/*------------------------CS XPRESSFEED LTM CALCULATION-----------------------------------
+--  THE BELOW QUERY COMPUTES THE LTM SALES VALUES FOR GIVEN QUARTERLY SERIES FOR IBM.
+-- APPLIED CROSS JOIN WITH CTE.
+
+----------------------------------------------------------------------------------
+   MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	2013-09-12	    KUMAR KESHAR		CREATED
+*/	
+
+DECLARE @ID NVARCHAR(20),@ITEM NVARCHAR(10),@DATE DATETIME,@DATAFMT INT,@CONSOL INT,@INDFMT INT
+SET @ID='IBM'
+SET @ITEM='SALEQ'
+SET @DATE='2001-03-31'
+SET @INDFMT =5 ----INDUSTRIAL
+SET @CONSOL=6 -----CONSOLIDATED
+SET @DATAFMT=2 ---UNRESTATED
+;
+
+WITH LTM AS(
+SELECT  S.ID
+,		Q.DATADATE
+,		Q.VALUE_
+,		ROW_NUMBER() OVER (ORDER BY Q.DATADATE) AS ROW
+FROM SECMSTRX S JOIN SECMAPX M 
+	ON S.SECCODE=M.SECCODE 
+	AND S.TYPE_=1 
+	AND M.RANK=1 
+	AND M.VENTYPE=4
+JOIN CSVSECURITY C 
+	ON C.SECINTCODE=M.VENCODE
+JOIN CSCOIFNDQ Q 
+	ON Q.GVKEY=C.GVKEY 
+	AND Q.INDFMT=@INDFMT 
+	AND Q.CONSOL=@CONSOL 
+	AND Q.DATAFMT=@DATAFMT
+JOIN CSNAITEM N 
+	ON N.NUMBER=Q.ITEM 
+	AND N.GROUP_=218 --- CS QTRLY ITEM GROUP IN CSNAITEM TABLE
+WHERE S.ID=@ID 
+	AND N.MNEMONIC=@ITEM 
+	AND DATADATE>=@DATE
+)
+
+SELECT  ID
+,		DATADATE
+,		VALUE_
+,		ISNULL(AAA.RUNNINGTOTAL,'') AS LTM_SALES 
+FROM LTM AA LEFT JOIN 
+          (SELECT ROW,
+			SUM(T.VALUE_) AS RUNNINGTOTAL 
+FROM (SELECT A.ROW AS ROW,
+           B.ROW AS BROW, 
+           B.VALUE_
+      FROM LTM A CROSS JOIN 
+           LTM B 
+      WHERE B.ROW BETWEEN A.ROW-3 AND A.ROW  
+           AND A.ROW>3 ) T 
+GROUP BY T.ROW
+) AAA
+ON AA.ROW=AAA.ROW 
+ORDER BY DATADATE

@@ -1,0 +1,66 @@
+	
+	/*
+
+	Standardized and As Reported Data Points
+
+	----------------------------------------------------------------
+
+	The query returns standardized and as-reported data points
+
+	----------------------------------------------------------------
+
+	Maintenance Log
+
+	Date       Developer        Action         Notes
+	------------------------------------------------
+	2021-9-8   Meredith Shen    Created
+
+	*/
+
+
+	DECLARE @FY AS INT = 2017					-- FISCAL YER
+	DECLARE @ORGPERMID AS BIGINT = 4295905573	-- REFINITIV ORGPERMID
+
+
+	SELECT 
+
+	  R.ORGPERMID
+	, R.COMNAME AS ORG_NAME
+	, S.FY
+	, D.PERENDDT
+	, S.ITEM
+	, I.TITLE AS ITEM_NAME
+	, I.DESCRIPTION AS ITEM_DESCRIPTION
+	, S.VALUERECDT AS VALUE_DATE
+	, S.VALUE_ AS STANDARDIZED_VALUE
+	, I.UNITS AS STANDARDIZED_UNIT
+	, A.VALUE_ AS ASREPORTED_VALUE
+	, C.DESC_ AS ASREPORTED_UNIT
+
+	FROM PERMORGREF R
+
+	JOIN (SELECT * FROM QAI2..ESGENVDATAPOINT UNION SELECT * FROM QAI2..ESGENVINDICATOR) S -- STANDARDIZED DATA POINTS & INDICATORS UNDER THE ENVIRONMENTAL PILLAR
+		ON R.ORGPERMID = S.ORGPERMID
+
+	JOIN QAI2.. ESGSTMTDET D
+		ON S.ORGPERMID = D.ORGPERMID
+		AND S.FY = D.FY
+
+	JOIN QAI2..ESGITEM I
+		ON S.ITEM = I.ITEM
+
+	LEFT JOIN QAI2.. ESGASREPDATA A -- AS REPORTED DATA
+		ON A.ORGPERMID = S.ORGPERMID
+		AND A.FY = S.FY
+		AND A.ITEM = S.ITEM
+
+	LEFT JOIN QAI2.. ESGCODE C
+		ON C.TYPE_ = 8 -- UNITCODE
+		AND C.CODE = A.UNITCODE
+
+	WHERE R.ORGPERMID = @ORGPERMID
+		AND S.FY = @FY
+
+	ORDER BY ITEM_NAME
+
+

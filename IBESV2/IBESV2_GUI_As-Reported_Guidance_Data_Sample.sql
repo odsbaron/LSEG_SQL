@@ -1,0 +1,52 @@
+/*
+	---------------------------------------------------------------------------
+	IBES V2 - Guidance Data sample for all Measures using Collected Data Table
+	---------------------------------------------------------------------------
+	New license Estimates Guidance Americas and Estimates Guidance ex-Americas
+        Upgrade to version 7.27 is required
+	
+		MAINTENANCE LOG
+
+	Date			Developer			Action		Notes
+	-------------------------------------------------------------------
+	Jul 2021		Sabarinathan		Created		
+
+*/
+
+SELECT I.ESTPERMID
+,I.IBESTICKER
+,C.PERTYPE
+,C.PERENDDATE
+,C.MEASURE
+,C1.DESCRIPTION
+,C.SEGMENTTYPE
+,C.SEGMENTNAME
+,C.EFFECTIVEDATE
+,C.ACTIVATIONDATE
+,C.SCALE
+,C.DATAFORM
+,C3.DESCRIPTION
+,C.VALUE1
+,C.VALUE2
+,C.EVENTTYPEID
+,C2.DESCRIPTION
+,SEG.SEGMENTSTARTDATE
+,SEG.SEGMENTENDDATE
+FROM TREINFO I
+JOIN TREGUICOLDATA C
+ON C.ESTPERMID = I.ESTPERMID
+AND I.ESTPERMID= 30064848647 ----MICROSOFT
+JOIN TRECODE C1
+ON C1.CODE = C.MEASURE
+AND C1.CODETYPE = 5
+JOIN TREGUICOMPANYSEG SEG
+ON SEG.ESTPERMID = C.ESTPERMID
+AND SEG.SEGMENTTYPE = C.SEGMENTTYPE
+AND SEG.SEGMENTNAME = C.SEGMENTNAME
+JOIN TRECODE C2
+ON C2.CODE = C.EVENTTYPEID
+AND C2.CODETYPE = 33
+JOIN TRECODE C3
+ON C3.CODE = C.DATAFORM
+AND C3.CODETYPE= 35
+ORDER BY C.PERENDDATE,C.SEGMENTNAME

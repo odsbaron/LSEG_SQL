@@ -1,0 +1,34 @@
+/*
+	CSB DATA - INTERIM SALES
+	--------------------------------------------
+	THIS QUERY RETURNS RETURNS THE INTERIM SALES VALUES FROM CSB DATA.  CSB DATA ACCESS REQUIRES SEPERATE LICENSING.
+		
+	MAINTENANCE LOG
+	DATE			DEVELOPER			ACTION		NOTES
+	------------------------------------------------------------------------------
+	2009-08-03	RAMSUNDAR GANESAN		CREATED
+
+
+*/
+
+
+SELECT
+       B.CODE
+,      B.ITEM
+,      I.MNEMONIC
+,      I.NAME AS ITEMNAME
+,      B.DATE_
+,      B.FLAG, B.FLAGR
+,      B.VALUE_, B.VALUER
+,      P.FYR, P.FQTR
+,      PREDATE, FINDATE
+
+FROM
+              CSBDATA B
+JOIN   CSBPRD P
+       ON     B.CODE = P.CODE
+       AND B.DATE_ = P.ENDDATE
+JOIN   CSBITEM I
+       ON     I.NUMBER = B.ITEM
+WHERE B.CODE = 6066 -- IBM
+AND I.MNEMONIC = 'SALEQ'

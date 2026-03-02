@@ -1,0 +1,202 @@
+/* 
+	IBES V2 - Calendarized Time-Weighted Qtrly 
+	--------------------------------------------
+	This query calculates the time weighted quarterly estimates. While calendar quarter mapping does standardize
+	data to some degree, it does not strictly adhere to calendar cycle.
+
+	To adjust for this:
+	* Calendar quarters from the prior and following calendar year may be included
+	* Any calendar quarters that span more than one calendar year are weighted so that only the fractional value
+	  representing the number of months in the desired calendar year are used.
+
+	For January, April, July, and October companies:
+	* One month (1/3 of the quarterly value) of the fourth calendar quarter of the prior year is included. This 
+	  weighted value represents the month of January.
+	* Only two months (2/3 of the quarterly value) of the fourth calendar quarter of the specified year are included. 
+	  This weighted value represents the months of November and December.
+
+	February, May, August, and November companies:
+	* One month (1/3 of the quarterly value) of the first calendar quarter of the following year is included. This 
+	  weighted value represents the month of December.
+	* Only two months (2/3 of the quarterly value) of the first calendar quarter of the specified year are included. 
+	  This weighted value represents the months of January and February.
+
+	The resulting values are then summed. If actuals are available for any of the quarters as of the calculation 
+	date, those are used rather than estimates.
+
+*/
+
+
+DECLARE @ASOFDATE	SMALLDATETIME
+DECLARE @YEAR		INT
+DECLARE @ID			VARCHAR(10)
+DECLARE @MEASURE	INT
+
+SET	@ASOFDATE	= '2015-10-28'
+SET @YEAR		= 2015
+SET	@ID			= 'BBBY' --'ULTA' --'IBM' --'MSFT'
+SET	@MEASURE	= 9 -- EPS
+
+
+
+SELECT  
+	M.ID
+,	P1.ESTPERMID
+,	P1.IBESTICKER
+,	M.NAME
+,	@ASOFDATE AS ASOFDATE
+,	@YEAR AS CAL_YEAR
+--,	FY.FYEMonth
+--,	E1.PerEndDate, E2.PerEndDate, E3.PerEndDate, E4.PerEndDate, E5.PerEndDate
+--,	A1.NormActValue, A2.NormActValue, A3.NormActValue, A4.NormActValue, A5.NormActValue
+--,	E1.NormMeanEst, E2.NormMeanEst,	E3.NormMeanEst,	E4.NormMeanEst, E5.NormMeanEst
+,	CASE	WHEN (E1.FYEMonth = 1 OR E1.FYEMonth = 4 OR E1.FYEMonth = 7 OR E1.FYEMonth = 10) 
+				THEN ((CAST(1 AS FLOAT) / CAST(3 AS FLOAT)) * COALESCE(A1.NORMACTVALUE, ISNULL(E1.NORMMEANEST,0))) + COALESCE(A2.NORMACTVALUE, ISNULL(E2.NORMMEANEST,0)) + COALESCE(A3.NORMACTVALUE,ISNULL(E3.NORMMEANEST,0)) + COALESCE(A4.NORMACTVALUE,ISNULL(E4.NORMMEANEST,0)) + ((CAST(2 AS FLOAT) / CAST(3 AS FLOAT)) * COALESCE(A5.NORMACTVALUE, ISNULL(E5.NORMMEANEST,0)))
+			WHEN (E1.FYEMonth = 2 OR E1.FYEMonth = 5 OR E1.FYEMonth = 8 OR E1.FYEMonth = 11) 
+				THEN ((CAST(2 AS FLOAT) / CAST(3 AS FLOAT)) * COALESCE(A1.NORMACTVALUE, ISNULL(E1.NORMMEANEST,0))) + COALESCE(A2.NORMACTVALUE, ISNULL(E2.NORMMEANEST,0)) + COALESCE(A3.NORMACTVALUE,ISNULL(E3.NORMMEANEST,0)) + COALESCE(A4.NORMACTVALUE,ISNULL(E4.NORMMEANEST,0)) + ((CAST(1 AS FLOAT) / CAST(3 AS FLOAT)) * COALESCE(A5.NORMACTVALUE, ISNULL(E5.NORMMEANEST,0)))
+			WHEN (E1.FYEMonth = 3 OR E1.FYEMonth = 6 OR E1.FYEMonth = 9 OR E1.FYEMonth = 12) 
+				THEN COALESCE(A1.NORMACTVALUE, ISNULL(E1.NORMMEANEST,0)) + COALESCE(A2.NORMACTVALUE, ISNULL(E2.NORMMEANEST,0)) + COALESCE(A3.NORMACTVALUE,ISNULL(E3.NORMMEANEST,0)) + COALESCE(A4.NORMACTVALUE, ISNULL(E4.NORMMEANEST,0))
+		ELSE NULL
+		END as CTW_EST
+,	C.DESCRIPTION AS IBES_CURR
+
+
+FROM VW_SECURITYMASTERX M
+
+JOIN VW_IBES2MAPPING P1
+	ON M.SECCODE = P1.SECCODE 
+	AND M.TYP = P1.TYP
+
+CROSS APPLY (SELECT TOP 1 *
+				FROM TREPERINDEX
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND PERTYPE = 3
+				AND PERENDDATE <= @ASOFDATE
+				ORDER BY PERENDDATE DESC) FY
+
+/*
+	QUARTERLY ESTIMATES
+*/
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM TRESUMPER
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = CASE	WHEN (FY.FYEMonth = 1 OR FY.FYEMonth = 4 OR FY.FYEMonth = 7 OR FY.FYEMonth = 10) THEN DATEFROMPARTS (@YEAR, 1, 31)
+										WHEN (FY.FYEMonth = 2 OR FY.FYEMonth = 5 OR FY.FYEMonth = 8 OR FY.FYEMonth = 11) THEN EOMONTH(DATEFROMPARTS (@YEAR, 2, 1))
+										WHEN (FY.FYEMonth = 3 OR FY.FYEMonth = 6 OR FY.FYEMonth = 9 OR FY.FYEMonth = 12) THEN DATEFROMPARTS (@YEAR, 3, 31)
+										ELSE NULL
+										END
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) E1
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM TRESUMPER
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = CASE	WHEN (FY.FYEMonth = 1 OR FY.FYEMonth = 4 OR FY.FYEMonth = 7 OR FY.FYEMonth = 10) THEN DATEFROMPARTS (@YEAR, 4, 30)
+										WHEN (FY.FYEMonth = 2 OR FY.FYEMonth = 5 OR FY.FYEMonth = 8 OR FY.FYEMonth = 11) THEN DATEFROMPARTS (@YEAR, 5, 31)
+										WHEN (FY.FYEMonth = 3 OR FY.FYEMonth = 6 OR FY.FYEMonth = 9 OR FY.FYEMonth = 12) THEN DATEFROMPARTS (@YEAR, 6, 30)
+										ELSE NULL
+										END
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) E2
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM TRESUMPER
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = CASE	WHEN (FY.FYEMonth = 1 OR FY.FYEMonth = 4 OR FY.FYEMonth = 7 OR FY.FYEMonth = 10) THEN DATEFROMPARTS (@YEAR, 7, 31)
+										WHEN (FY.FYEMonth = 2 OR FY.FYEMonth = 5 OR FY.FYEMonth = 8 OR FY.FYEMonth = 11) THEN DATEFROMPARTS (@YEAR, 8, 31)
+										WHEN (FY.FYEMonth = 3 OR FY.FYEMonth = 6 OR FY.FYEMonth = 9 OR FY.FYEMonth = 12) THEN DATEFROMPARTS (@YEAR, 9, 30)
+										ELSE NULL
+										END
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) E3
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM TRESUMPER
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = CASE	WHEN (FY.FYEMonth = 1 OR FY.FYEMonth = 4 OR FY.FYEMonth = 7 OR FY.FYEMonth = 10) THEN DATEFROMPARTS (@YEAR, 10, 31)
+										WHEN (FY.FYEMonth = 2 OR FY.FYEMonth = 5 OR FY.FYEMonth = 8 OR FY.FYEMonth = 11) THEN DATEFROMPARTS (@YEAR, 11, 30)
+										WHEN (FY.FYEMonth = 3 OR FY.FYEMonth = 6 OR FY.FYEMonth = 9 OR FY.FYEMonth = 12) THEN DATEFROMPARTS (@YEAR, 12, 31)
+										ELSE NULL
+										END
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) E4
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM TRESUMPER
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = CASE	WHEN (FY.FYEMonth = 1 OR FY.FYEMonth = 4 OR FY.FYEMonth = 7 OR FY.FYEMonth = 10) THEN DATEFROMPARTS (@YEAR+1, 1, 31)
+										WHEN (FY.FYEMonth = 2 OR FY.FYEMonth = 5 OR FY.FYEMonth = 8 OR FY.FYEMonth = 11) THEN EOMONTH(DATEFROMPARTS (@YEAR+1, 2, 1))
+										WHEN (FY.FYEMonth = 3 OR FY.FYEMonth = 6 OR FY.FYEMonth = 9 OR FY.FYEMonth = 12) THEN '1900-12-31'
+										ELSE NULL
+										END
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) E5
+
+/*
+	QUARTERLY ACTUALS
+*/
+
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM VW_IBES2ACTUALS
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = E1.PERENDDATE
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) A1
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM VW_IBES2ACTUALS
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = E2.PERENDDATE
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) A2
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM VW_IBES2ACTUALS
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = E3.PERENDDATE
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) A3
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM VW_IBES2ACTUALS
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = E4.PERENDDATE
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) A4
+
+OUTER APPLY (SELECT TOP 1 * 
+				FROM VW_IBES2ACTUALS
+				WHERE ESTPERMID = P1.ESTPERMID
+				AND MEASURE = @MEASURE
+				AND PERTYPE = 3
+				AND PERENDDATE = E5.PERENDDATE
+				AND EFFECTIVEDATE <= @ASOFDATE
+				ORDER BY EFFECTIVEDATE DESC) A5
+
+LEFT JOIN TRECODE C
+	ON C.CODETYPE = 28
+	AND C.CODE = E1.NORMCURRPERMID
+
+WHERE	M.ID = @ID
+
+

@@ -1,0 +1,88 @@
+/*
+ I/B/E/S GLOBAL - DETAIL RECOMMENDATIONS
+ --------------------------------------------------------------------------------------
+ THIS QUERY TAKES A GIVEN GLOBAL TQA ID AND RETURNS THE BROKERS AND ANALYSTS WHOSE 
+ RECOMMENDATIONS ARE ACTIVE FOR THIS COMPANY AND A CERTAIN DATE. THE RECOMMENDATION CAN
+ BE FAR IN THE PAST - AS LONG AS IT IS NOT STOPPED IT IS VALID. RECOMMENDATIONS WILL BE
+ STOPPED IF THEY ARE NOT CONFIRMED OR REVISED WITHIN 180 CALENDAR DAYS. ONLY
+ RECOMMENDATIONS WITH A 12 MONTH HORIZON COUNT.
+ 
+ LICENSES NEEDED FOR THIS QUERY:  I/B/E/S INTERNATIONAL DETAIL AND CONSENSUS – LEVEL 2
+
+	MAINTENANCE LOG
+	DATE					DEVELOPER			ACTION		NOTES
+---------------------------------------------------------------------------------------
+	SEPTEMBER 14, 2016		MICHAEL SCHÖN
+*/
+
+DECLARE @DATE AS SMALLDATETIME;
+DECLARE @ID AS VARCHAR(20);
+
+SET @DATE = '1994-04-14';     -- DATE ON WHICH WE WANT TO SEE THE DETAIL RECOMMENDATIONS
+SET @ID = '@HSBCH1';
+
+
+WITH ESTIMATES
+     AS (SELECT E.CODE
+              , E.BRKCODE
+              , MAX(E.RECDATE) AS RECDATE
+         FROM IBGDREC E
+         WHERE E.RECDATE <= @DATE
+         GROUP BY E.CODE
+                , E.BRKCODE),
+     CALCULATED_ESTIMATES
+     AS (SELECT E2.*
+         FROM IBGSINFO3 I
+              JOIN ESTIMATES E1 ON I.CODE = E1.CODE
+         JOIN IBGDREC E2 ON E1.CODE = E2.CODE
+                            AND E1.BRKCODE = E2.BRKCODE
+                            AND E1.RECDATE = E2.RECDATE
+         LEFT JOIN IBGDRECSTP ST ON ST.CODE = E1.CODE
+                                    AND ST.BROKER = E1.BRKCODE
+                                    AND E1.RECDATE <= ST.STOPDATE
+                                    AND ST.STOPDATE =
+                                                      (
+                                                       SELECT MIN(STOPDATE)
+                                                       FROM IBGDRECSTP
+                                                       WHERE STOPDATE > E1.RECDATE
+                                                             AND CODE = E1.CODE
+                                                             AND BROKER = E1.BRKCODE
+                                                      )
+         WHERE(ST.STOPDATE IS NULL
+               OR ST.STOPDATE > @DATE
+              ))
+         --GROUP BY E1.CODE)
+
+SELECT	S.ID,
+		INF.CODE,
+		INF.ITICKER,
+		INF.NAME,
+		CE.BRKCODE,
+		BRK.NAME,
+		CE.ANLCODE,
+		ANL.NAME,
+		CE.RECDATE,
+		CE.REVDATE,
+		CE.BRKRECCODE,
+		C.RECTEXT,
+		CE.IBESRECCODE,
+		C2.RECTEXT
+FROM CALCULATED_ESTIMATES CE
+	JOIN IBGSINFO3 INF
+		ON INF.CODE = CE.CODE
+	LEFT JOIN IBGDBRK BRK
+			ON BRK.CODE = CE.BRKCODE
+		LEFT JOIN IBGDANL ANL
+			ON ANL.CODE = CE.ANLCODE
+		LEFT JOIN IBGDRECCODE C
+			ON C.CODE = CE.BRKRECCODE
+		LEFT JOIN IBGDRECCODE C2
+			ON C2.CODE = CE.IBESRECCODE		
+	JOIN GSECMAPX MAP
+		ON MAP.VENCODE = INF.CODE
+		AND MAP.VENTYPE = 2 --IBES MAPPING 
+		AND MAP.RANK = 1
+	JOIN GSECMSTRX S
+		ON S.SECCODE = MAP.SECCODE
+WHERE S.ID = @ID  
+ORDER BY BRK.CODE
